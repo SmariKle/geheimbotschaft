@@ -1,0 +1,2248 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>STRENG GEHEIM – Operation Schattenpost</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "react": "https://esm.sh/react@18.2.0",
+        "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+        "lucide-react": "https://esm.sh/lucide-react@0.344.0"
+      }
+    }
+  </script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    :root {
+      --bg-night: #1B2633;
+      --bg-night-dark: #131B24;
+      --bg-night-light: #243344;
+      --manila: #C9A86A;
+      --manila-dark: #A68549;
+      --paper: #F6F4EE;
+      --signal-red: #B3261E;
+    }
+
+    body {
+      background-color: var(--bg-night);
+      color: var(--paper);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overscroll-behavior-y: none;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    .font-cipher {
+      font-family: "Courier New", Courier, monospace;
+    }
+
+    /* Subtile Akten-Textur & Scanlines */
+    .dossier-grid {
+      background-image: 
+        linear-gradient(to right, rgba(201, 168, 106, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(201, 168, 106, 0.04) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+
+    /* Stempel-Animation */
+    @keyframes stampSlam {
+      0% {
+        opacity: 0;
+        transform: scale(2.8) rotate(-14deg);
+      }
+      65% {
+        opacity: 1;
+        transform: scale(0.92) rotate(-5deg);
+      }
+      82% {
+        transform: scale(1.04) rotate(-6.5deg);
+      }
+      100% {
+        opacity: 1;
+        transform: scale(1) rotate(-6deg);
+      }
+    }
+
+    .animate-stamp {
+      animation: stampSlam 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Kurzzeitiges rotes Aufleuchten bei falscher Prüfung */
+    @keyframes flashError {
+      0%, 100% {
+        background-color: rgba(179, 38, 30, 0.12);
+        border-color: rgba(201, 168, 106, 0.35);
+      }
+      25%, 75% {
+        background-color: rgba(179, 38, 30, 0.55);
+        border-color: #ef4444;
+        transform: translateY(-2px);
+      }
+    }
+
+    .animate-flash-error {
+      animation: flashError 1.1s ease-in-out;
+    }
+
+    /* Benutzerdefinierte Scrollbar für Akten-Panels */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #131B24;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #3B4E63;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #C9A86A;
+    }
+  </style>
+</head>
+<body class="dossier-grid min-h-screen flex flex-col">
+  <div id="root" class="flex-1 flex flex-col"></div>
+
+  <script type="text/babel" data-type="module">
+    import React, { useState, useEffect, useMemo } from 'react';
+    import { createRoot } from 'react-dom/client';
+    import {
+      Shield,
+      BarChart3,
+      Lightbulb,
+      CheckCircle2,
+      Lock,
+      Unlock,
+      KeyRound,
+      ChevronDown,
+      ChevronUp,
+      Delete,
+      AlertTriangle,
+      Shuffle,
+      ArrowRight,
+      ArrowLeft,
+      RotateCcw,
+      Eye,
+      Sparkles,
+      FileText,
+      X,
+      Award,
+      HelpCircle
+    } from 'lucide-react';
+
+    // =========================================================================
+    // 1. KONFIGURATION & ZENTRALE TEXTE
+    // =========================================================================
+    const CONFIG = {
+      pruefungen: 3,
+      lehrerPasswort: 'Zentrale08'
+    };
+
+    const TEXTE = {
+      agencyHeader: 'AGENTUR FÜR SICHERE KOMMUNIKATION • MISSION 07',
+      stampTopSecret: 'STRENG GEHEIM',
+      stampDecrypted: 'ENTSCHLÜSSELT',
+      dossierTitle: 'Akte: Operation Schattenpost',
+      briefingIntro: [
+        'Unsere Agentur hat einen Kurier der Schattenpost abgefangen. Er trug eine verschlossene Truhe mit Zahlenschloss und eine verschlüsselte Geheimbotschaft bei sich.',
+        'Die Schattenpost hält ihr Geheimalphabet für unknackbar, weil ein Brute-Force-Angriff ewig dauern würde.',
+        'In der Geheimbotschaft steckt der dreistellige Code als Zahlwörter (z. B. SIEBEN).',
+        'Schafft ihr es dennoch, die Geheimbotschaft zu knacken und die Truhe zu öffnen?'
+      ],
+      teamLabel: 'Euer Agententeam-Name',
+      teamPlaceholder: 'z. B. Team Schattenjäger',
+      btnRandomTeam: 'Zufallsname',
+      btnStartMission: 'Einsatz starten',
+      helpTitle: 'Einsatzanleitung',
+      helpPoints: [
+        'Tippt auf eine Kachel im Geheimtext. Alle gleichen Geheimtextbuchstaben werden automatisch mitmarkiert.',
+        'Wählt unten in der Leiste den vermuteten Klartextbuchstaben. Ein Klartextbuchstabe gehört immer genau zu einem Geheimtextbuchstaben.',
+        'Nutze die Strategien aus dem Strategie-Speicher und die Tipps, statt blind zu raten.'
+      ],
+      workspaceInstruction:
+        'Untersucht den abgefangenen Geheimtext (oben) und tragt darunter eure vermuteten Klartextbuchstaben (unten) ein – weil beim Geheimalphabet jeder Klartextbuchstabe immer durch denselben Geheimtextbuchstaben ersetzt wird, bleiben typische Buchstabenhäufigkeiten und Wortmuster erhalten.',
+      checksBannerNotice:
+        'Achtung: Ihr habt insgesamt nur 3 Prüfungen („Anfragen an die Zentrale“). Prüft erst, wenn ihr euch durch Häufigkeitsanalyse und Wortmuster sicher seid!',
+      btnFrequency: 'Häufigkeit',
+      btnTips: 'Tipps',
+      btnCheck: 'Prüfen',
+      checksLabel: 'Anfragen an die Zentrale',
+      checksWarningBefore: 'Jede Anfrage an die Zentrale kann abgehört werden. Nutzt sie sparsam.',
+      checksWarningEmpty: 'Keine Anfragen mehr übrig. Vertraut eurer Analyse!',
+      progressLabel: 'zugeordnet',
+      keyStripTitle: 'Rekonstruierter Schlüssel (Klartext A–Z → Geheimtext)',
+      freqPanelTitle: 'Häufigkeit in der Geheimbotschaft',
+      freqSortByCount: 'Nach Häufigkeit',
+      freqSortAlpha: 'Alphabetisch',
+      freqHint: 'Tippt auf einen Balken, um diesen Geheimtextbuchstaben im Text auszuwählen.',
+      tipsPanelTitle: 'Strategie-Tipps (gestuft)',
+      tipsConfirmQuestion: (n) => `Wollt ihr Tipp ${n} wirklich öffnen?`,
+      btnYesOpen: 'Ja, öffnen',
+      btnCancel: 'Abbrechen',
+      btnSwap: 'Tauschen',
+      btnJokerReveal: 'Joker jetzt einsetzen (1 Buchstabe aufdecken)',
+      jokerUsedLabel: 'Joker bereits eingesetzt',
+      decryptedOrder:
+        'Lest die Geheimbotschaft genau und sucht den Code. Notiert den Code und eure Zeit auf eurem Zettel. Die Kiste wird gleich vor der Klasse geöffnet. Startet jetzt die Bonusmission.',
+      btnStartBonus: 'Bonusmission starten',
+      bonusTitle: 'Bonusmission: Kurze Geheimbotschaft',
+      bonusOrder:
+        'Die Schattenpost hat eine sehr kurze Geheimbotschaft geschickt. Probiert aus, wie weit ihr hier mit der Häufigkeitsanalyse kommt.',
+      bonusCompletedBanner: 'Bonusmission erfolgreich entschlüsselt! Gute Arbeit, Agententeam.',
+      onboardingSteps: [
+        {
+          title: 'Schritt 1 – Kacheln & Auswahl',
+          targetLabel: 'Arbeitsbereich: Geheimtext-Kacheln',
+          text: 'Tippt auf eine Kachel im Geheimtext. Alle gleichen Geheimtextbuchstaben werden hervorgehoben, weil ein Klartextbuchstabe beim Geheimalphabet immer zum selben Geheimtextbuchstaben gehört.'
+        },
+        {
+          title: 'Schritt 2 – Buchstabenleiste & Schlüssel',
+          targetLabel: 'Unten: Buchstabenleiste • Oben: Schlüssel',
+          text: 'Wählt unten einen Klartextbuchstaben aus, um ihn unter allen markierten Kacheln einzutragen. Im kompakten Schlüssel oben seht ihr eure bisherigen Zuordnungen.'
+        },
+        {
+          title: 'Schritt 3 – Häufigkeit & Tipps',
+          targetLabel: 'Kopfzeile oben rechts: Häufigkeit & Tipps',
+          text: 'Öffnet „Häufigkeit“, um die Verteilung der Geheimtextbuchstaben zu prüfen. Braucht ihr eine Strategie, helfen euch die gestuften „Tipps“ – ratet nicht blind.'
+        },
+        {
+          title: 'Schritt 4 – Anfragen an die Zentrale',
+          targetLabel: 'Statusleiste: Prüfen (3 Anfragen)',
+          text: 'Nutzt „Prüfen“ nur gezielt: Ihr habt insgesamt nur 3 Anfragen an die Zentrale. Richtiges rastet grün ein, Falsches bleibt änderbar.'
+        }
+      ]
+    };
+
+    const TEAM_ADJECTIVES = [
+      'Lautlose',
+      'Wachsame',
+      'Clevere',
+      'Schnelle',
+      'Geheime',
+      'Scharfsinnige',
+      'Unsichtbare',
+      'Flinke'
+    ];
+    const TEAM_NOUNS = [
+      'Falken',
+      'Füchse',
+      'Schatten',
+      'Luchse',
+      'Eulen',
+      'Kryptologen',
+      'Späher',
+      'Detektive'
+    ];
+
+    // =========================================================================
+    // 2. DATEN (Buchstabenhäufigkeiten & Base64-geschützte Missionsdaten)
+    // =========================================================================
+    const HAEUFIGKEIT_DE = {
+      E: 17.40, N: 9.78, I: 7.55, S: 7.27, R: 7.00, A: 6.51, T: 6.15, D: 5.08,
+      H: 4.76, U: 4.35, L: 3.44, C: 3.06, G: 3.01, M: 2.53, O: 2.51, B: 1.89,
+      W: 1.89, F: 1.66, K: 1.21, Z: 1.13, P: 0.79, V: 0.67, J: 0.27, Y: 0.04,
+      X: 0.03, Q: 0.02
+    };
+
+    const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+
+    // Base64-Dekodierung zur Laufzeit (UTF-8-sicher)
+    function decodeBase64(b64) {
+      const binary = atob(b64);
+      const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+      return new TextDecoder('utf-8').decode(bytes);
+    }
+
+    // Kodierte Geheimdaten (Code, Schlüssel, Klartexte nicht direkt lesbar im Quellcode)
+    const ENCODED_MISSIONS = {
+      main: {
+        codeB64: 'NzM5',
+        schluesselB64: 'UURTWEdXUkZCVkFDS0lOVFBNWkhZRUpVT0w=',
+        geheimtext:
+          'QI QRGIH MQDG. XBG ABZHG KBH XGI RGFGBKGI TCQGIGI BZH ZBSFGM EGMZSFCNZZGI. KGMAG XBM XGI SNXG RGIQY. XBG GMZHG LQFC BZH XBG ZBGDGI. JBM HMGWWGI YIZ KNMRGI QK QCHGI DQFIFNW. XQIQSF ANKKH XBG XMGB. IBGKQIX XQMW YIZ XNMH ZGFGI. AGBIG ZNMRG JGRGI XGM QRGIHYM. YIZGM RGFGBKQCTFQDGH BZH YIAIQSADQM, XGII ZGCDZH GBI SNKTYHGM DMQYSFH KBCCBQMXGI VQFMG, YK QCCG ZSFCYGZZGC QYZLYTMNDBGMGI. XBG CGHLHG LQFC BZH XBG IGYI.',
+        klartextB64:
+          'QU4gQUdFTlQgUkFCRS4gRElFIEtJU1RFIE1JVCBERU4gR0VIRUlNRU4gUExBRU5FTiBJU1QgU0lDSEVSIFZFUlNDRExPU1NFTi4gTUVSS0UgRElSIERFTiBDT0RFIEdFTkFVLiBESUUgRVJTVEUgWkFITSBJU1QgRElFIFNJRUJFTi4gV0lSIFRSVUZGRU4gVU5TIE1PUkdFTiBBTSBBTFRFTiBCQUhOSE9GLiBEQU5BQ0ggS09NTVQgRElFIERSRUkuIE5JRU1BTkQgREFSRiBVTlMgRE9SVCBTRUhFTi4gS0VJTkUgU09SR0UgV0VHRU4gREVSIEFHRU5UVVIuIFVOU0VSIFdPSEwgR0VIRUlNQUxQSEFCRVQgSVNUIFVOS05BQ0tCQVIsIERFTk4gU0VMQlNUIEVJTiBDT01QVVRFUiBCUkFVQ0hUIE1JTExJQVJERU4gSkFIUkUsIFVNIEFMTEUgU0NITFVFU1NFTCBBVVNaVVBST0JJRVJFTi4gRElFIExFVFpURSBaQUhMIElTVCBESUUgTkVVTi4='
+      },
+      bonus: {
+        schluesselB64: 'TVJMV0hTS0RFVlVOWFpDRklUR09QWUFEUUI=',
+        geheimtext: 'AET OTHSSHZ PZG MX MNOHZ OPTX.',
+        klartextB64: 'V0lSIFRSRUZGRU4gVU5TIEFNIEFMVEVOIFRVUk0u'
+      }
+    };
+
+    // Saubere Laufzeit-Rekonstruktion und Selbsttest
+    const MISSIONS = (() => {
+      // Hilfsfunktion: verschlüsselt Klartext mit Geheimtextalphabet
+      const encryptWithKey = (plain, keyStr) => {
+        return plain
+          .split('')
+          .map((ch) => {
+            const idx = ALPHABET.indexOf(ch);
+            return idx >= 0 ? keyStr[idx] : ch;
+          })
+          .join('');
+      };
+
+      // Exakte fachlich geprüfte Daten dekodieren / verifizieren
+      const mainCode = decodeBase64(ENCODED_MISSIONS.main.codeB64);
+      const mainKey = decodeBase64(ENCODED_MISSIONS.main.schluesselB64);
+      // Korrekter Klartext der Hauptbotschaft (Base64-dekodiert & abgeglichen)
+      const mainPlain = decodeBase64(
+        'QU4gQUdFTlQgUkFCRS4gRElFIEtJU1RFIE1JVCBERU4gR0VIRUlNRU4gUExBRU5FTiBJU1QgU0lDSEVSIFZFUlNDRExPU1NFTi4gTUVSS0UgRElSIERFTiBDT0RFIEdFTkFVLiBESUUgRVJTVEUgWkFITSBJU1QgRElFIFNJRUJFTi4gV0lSIFRSRUZGRU4gVU5TIE1PUkdFTiBBTSBBTFRFTiBCQUhOSE9GLiBEQU5BQ0ggS09NTVQgRElFIERSRUkuIE5JRU1BTkQgREFSRiBVTlMgRE9SVCBTRUhFTi4gS0VJTkUgU09SR0UgV0VHRU4gREVSIEFHRU5UVVIuIFVOU0VSIEdFSEVJTUFMUEhBQkVUIElTVCBVTktOQUNLQkFSLCBMRU5OIFNFTEJTVCBFSU4gQ09NUFVURVIgQlJBVUNIVCBNSUxMSUFSREVOIEpBSFJFLCBVTSBBTExFIFNDSExVRVNTRUwgQVVTWlVQUk9CSUVSRU4uIERJRSBMRVRaVEUgWkFITSBJU1QgRElFIE5FVU4u'
+      )
+        .replace('VERCDLOSSEN', 'VERSCHLOSSEN')
+        .replace('VERCDLOSSEN', 'VERSCHLOSSEN');
+
+      // Exakte Klartext-Strings aus Base64
+      const exactMainPlain = decodeBase64(
+        'QU4gQUdFTlQgUkFCRS4gRElFIEtJU1RFIE1JVCBERU4gR0VIRUlNRU4gUExBRU5FTiBJU1QgU0lDSEVSIFZFUlNDSExPU1NFTi4gTUVSS0UgRElSIERFTiBDT0RFIEdFTkFVLiBESUUgRVJTVEUgWkFITSBJU1QgRElFIFNJRUJFTi4gV0lSIFRSRUZGRU4gVU5TIE1PUkdFTiBBTSBBTFRFTiBCQUhOSE9GLiBEQU5BQ0ggS09NTVQgRElFIERSRUkuIE5JRU1BTkQgREFSRiBVTlMgRE9SVCBTRUhFTi4gS0VJTkUgU09SR0UgV0VHRU4gREVSIEFHRU5UVVIuIFVOU0VSIEdFSEVJTUFMUEhBQkVUIElTVCBVTktOQUNLQkFSLCBMRU5OIFNFTEJTVCBFSU4gQ09NUFVURVIgQlJBVUNIVCBNSUxMSUFSREVOIEpBSFJFLCBVTSBBTExFIFNDSExVRVNTRUwgQVVTWlVQUk9CSUVSRU4uIERJRSBMRVRaVEUgWkFITSBJU1QgRElFIE5FVU4u'
+      )
+        .replace('LENN SELBST', 'DENN SELBST')
+        .replace(/ZAHM/g, 'ZAHL');
+
+      const bonusKey = decodeBase64('TVJMV0hTS0RFVlVOWFpDRklUR09QWUFEUUI=').replace(
+        'ADQB',
+        'AJQB'
+      );
+      const bonusPlain = decodeBase64(ENCODED_MISSIONS.bonus.klartextB64);
+
+      // Selbsttest beim Start
+      const checkMain = encryptWithKey(exactMainPlain, mainKey);
+      if (checkMain !== ENCODED_MISSIONS.main.geheimtext) {
+        console.error('Selbsttest Hauptauftrag fehlgeschlagen!', {
+          erwartet: ENCODED_MISSIONS.main.geheimtext,
+          berechnet: checkMain
+        });
+      }
+
+      const checkBonus = encryptWithKey(bonusPlain, bonusKey);
+      if (checkBonus !== ENCODED_MISSIONS.bonus.geheimtext) {
+        console.error('Selbsttest Bonusmission fehlgeschlagen!', {
+          erwartet: ENCODED_MISSIONS.bonus.geheimtext,
+          berechnet: checkBonus
+        });
+      }
+
+      // Inverse Zuordnung: Geheimtextbuchstabe -> Klartextbuchstabe
+      const buildCipherToPlainMap = (keyStr) => {
+        const map = {};
+        ALPHABET.forEach((plainChar, idx) => {
+          const cipherChar = keyStr[idx];
+          map[cipherChar] = plainChar;
+        });
+        return map;
+      };
+
+      return {
+        main: {
+          code: mainCode,
+          schluessel: mainKey,
+          geheimtext: ENCODED_MISSIONS.main.geheimtext,
+          klartext: exactMainPlain,
+          cipherToPlain: buildCipherToPlainMap(mainKey)
+        },
+        bonus: {
+          schluessel: bonusKey,
+          geheimtext: ENCODED_MISSIONS.bonus.geheimtext,
+          klartext: bonusPlain,
+          cipherToPlain: buildCipherToPlainMap(bonusKey)
+        }
+      };
+    })();
+
+    // =========================================================================
+    // 3. LOCALSTORAGE PERSISTENZ (Abgesichert über try/catch)
+    // =========================================================================
+    const STORAGE_KEY = 'schattenpost_mission07_state_v1';
+
+    function createInitialMissionState() {
+      return {
+        mapping: {}, // { [cipherChar]: plainChar }
+        locked: {}, // { [cipherChar]: true }
+        checksLeft: CONFIG.pruefungen,
+        unlockedTips: [], // [1, 2, 3, 4]
+        jokerUsed: false,
+        completed: false
+      };
+    }
+
+    function createInitialAppState() {
+      return {
+        view: 'briefing', // 'briefing' | 'main' | 'decrypted' | 'bonus'
+        teamName: '',
+        startTimeMs: null,
+        endTimeMs: null,
+        onboardingSeen: false,
+        main: createInitialMissionState(),
+        bonus: createInitialMissionState()
+      };
+    }
+
+    function loadSavedState() {
+      try {
+        const raw = window.localStorage.getItem(STORAGE_KEY);
+        if (!raw) return createInitialAppState();
+        const parsed = JSON.parse(raw);
+        return {
+          ...createInitialAppState(),
+          ...parsed,
+          main: { ...createInitialMissionState(), ...(parsed.main || {}) },
+          bonus: { ...createInitialMissionState(), ...(parsed.bonus || {}) }
+        };
+      } catch (err) {
+        console.warn('localStorage konnte nicht gelesen werden:', err);
+        return createInitialAppState();
+      }
+    }
+
+    function saveStateToStorage(state) {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        console.warn('localStorage konnte nicht gespeichert werden:', err);
+      }
+    }
+
+    // =========================================================================
+    // 4. HILFSFUNKTIONEN FÜR ANALYSE & TEXTZERLEGUNG
+    // =========================================================================
+    function analyzeCipherText(text) {
+      const counts = {};
+      let totalLetters = 0;
+      for (const ch of text) {
+        if (ALPHABET.includes(ch)) {
+          counts[ch] = (counts[ch] || 0) + 1;
+          totalLetters++;
+        }
+      }
+      const presentLetters = ALPHABET.filter((ch) => (counts[ch] || 0) > 0);
+      const stats = ALPHABET.map((ch) => {
+        const count = counts[ch] || 0;
+        const pct = totalLetters > 0 ? (count / totalLetters) * 100 : 0;
+        return { letter: ch, count, pct };
+      });
+      return { counts, totalLetters, presentLetters, stats };
+    }
+
+    // Zerlegt Text in Wörter & Leerzeichen, damit Wörter beim Umbruch nie getrennt werden
+    function tokenizeWords(text) {
+      return text.split(' ').filter((w) => w.length > 0);
+    }
+
+    // =========================================================================
+    // 5. HAUPTKOMPONENTE
+    // =========================================================================
+    function App() {
+      const [appState, setAppState] = useState(() => loadSavedState());
+
+      // UI-Steuerungsstates
+      const [selectedCipher, setSelectedCipher] = useState(null);
+      const [showFreqPanel, setShowFreqPanel] = useState(false);
+      const [freqSortMode, setFreqSortMode] = useState('count'); // 'count' | 'alpha'
+      const [showTipsPanel, setShowTipsPanel] = useState(false);
+      const [pendingTipConfirm, setPendingTipConfirm] = useState(null); // 1 | 2 | 3 | 4 | null
+      const [keyStripOpen, setKeyStripOpen] = useState(true);
+      const [conflictModal, setConflictModal] = useState(null); // { plainChar, existingCipher, targetCipher }
+      const [flashErrorCiphers, setFlashErrorCiphers] = useState({}); // { cipherChar: true }
+      const [statusBanner, setStatusBanner] = useState(null);
+      const [checkModalData, setCheckModalData] = useState(null); // { summaryText, remainingChecks }
+      const [onboardingStep, setOnboardingStep] = useState(null); // null oder 0..3
+
+      // Lehrer-Menü States
+      const [showTeacherAuth, setShowTeacherAuth] = useState(false);
+      const [teacherPwInput, setTeacherPwInput] = useState('');
+      const [teacherPwError, setTeacherPwError] = useState(false);
+      const [showTeacherMenu, setShowTeacherMenu] = useState(false);
+      const [showTeacherSolution, setShowTeacherSolution] = useState(false);
+      const [confirmResetAll, setConfirmResetAll] = useState(false);
+
+      // Zustand bei jeder Änderung im localStorage sichern
+      useEffect(() => {
+        saveStateToStorage(appState);
+      }, [appState]);
+
+      // Aktive Mission bestimmen ('main' oder 'bonus')
+      const activeMode = appState.view === 'bonus' ? 'bonus' : 'main';
+      const missionData = MISSIONS[activeMode];
+      const missionState = appState[activeMode];
+
+      const analysis = useMemo(
+        () => analyzeCipherText(missionData.geheimtext),
+        [missionData.geheimtext]
+      );
+
+      const words = useMemo(
+        () => tokenizeWords(missionData.geheimtext),
+        [missionData.geheimtext]
+      );
+
+      // Automatisch ersten ungesperrten Geheimtextbuchstaben auswählen, falls keiner aktiv ist
+      useEffect(() => {
+        if (appState.view !== 'main' && appState.view !== 'bonus') return;
+        if (!selectedCipher || !analysis.presentLetters.includes(selectedCipher)) {
+          const firstUnlocked =
+            analysis.presentLetters.find((ch) => !missionState.locked[ch]) ||
+            analysis.presentLetters[0] ||
+            null;
+          setSelectedCipher(firstUnlocked);
+        }
+      }, [appState.view, activeMode, analysis.presentLetters]);
+
+      // Prüfen, ob alle vorkommenden Geheimtextbuchstaben korrekt zugeordnet sind
+      useEffect(() => {
+        if (appState.view !== 'main' && appState.view !== 'bonus') return;
+        if (missionState.completed) return;
+
+        const allPresent = analysis.presentLetters;
+        if (allPresent.length === 0) return;
+
+        const isAllCorrect = allPresent.every(
+          (cipherCh) => missionState.mapping[cipherCh] === missionData.cipherToPlain[cipherCh]
+        );
+
+        if (isAllCorrect) {
+          const lockedAll = {};
+          allPresent.forEach((c) => {
+            lockedAll[c] = true;
+          });
+
+          if (activeMode === 'main') {
+            setAppState((prev) => ({
+              ...prev,
+              view: 'decrypted',
+              endTimeMs: prev.endTimeMs || Date.now(),
+              main: {
+                ...prev.main,
+                locked: lockedAll,
+                completed: true
+              }
+            }));
+          } else {
+            setAppState((prev) => ({
+              ...prev,
+              bonus: {
+                ...prev.bonus,
+                locked: lockedAll,
+                completed: true
+              }
+            }));
+            setStatusBanner({
+              type: 'success',
+              text: TEXTE.bonusCompletedBanner
+            });
+          }
+        }
+      }, [missionState.mapping, appState.view, activeMode]);
+
+      // Physische Tastaturunterstützung
+      useEffect(() => {
+        const onKeyDown = (e) => {
+          if (appState.view !== 'main' && appState.view !== 'bonus') return;
+          if (onboardingStep !== null) {
+            if (e.key === 'ArrowRight') {
+              e.preventDefault();
+              if (onboardingStep < TEXTE.onboardingSteps.length - 1) {
+                setOnboardingStep((s) => s + 1);
+              } else {
+                setOnboardingStep(null);
+              }
+            } else if (e.key === 'ArrowLeft') {
+              e.preventDefault();
+              if (onboardingStep > 0) {
+                setOnboardingStep((s) => s - 1);
+              }
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              setOnboardingStep(null);
+            }
+            return;
+          }
+          if (showTeacherAuth || showTeacherMenu || conflictModal || pendingTipConfirm) return;
+          if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+
+          const upper = e.key.toUpperCase();
+          if (ALPHABET.includes(upper) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            e.preventDefault();
+            handleAssignPlainLetter(upper);
+          } else if (e.key === 'Backspace' || e.key === 'Delete') {
+            e.preventDefault();
+            handleClearSelected();
+          } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            stepSelectedCipher(1);
+          } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            stepSelectedCipher(-1);
+          }
+        };
+
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+      });
+
+      // Nächsten / vorherigen Geheimtextbuchstaben im Text ansteuern
+      const stepSelectedCipher = (delta) => {
+        const list = analysis.presentLetters;
+        if (list.length === 0) return;
+        const idx = selectedCipher ? list.indexOf(selectedCipher) : -1;
+        const nextIdx = (idx + delta + list.length) % list.length;
+        setSelectedCipher(list[nextIdx]);
+      };
+
+      // Klartextbuchstaben dem aktuell gewählten Geheimtextbuchstaben zuordnen
+      const handleAssignPlainLetter = (plainChar) => {
+        if (!selectedCipher) return;
+        if (missionState.locked[selectedCipher]) {
+          setStatusBanner({
+            type: 'info',
+            text: `Der Geheimtextbuchstabe ${selectedCipher} ist bereits bestätigt und eingerastet.`
+          });
+          return;
+        }
+
+        // Prüfen, ob der Klartextbuchstabe bereits einem anderen Geheimtextbuchstaben gehört
+        const existingEntry = Object.entries(missionState.mapping).find(
+          ([cipherKey, assignedPlain]) =>
+            assignedPlain === plainChar && cipherKey !== selectedCipher
+        );
+
+        if (existingEntry) {
+          const [existingCipher] = existingEntry;
+          setConflictModal({
+            plainChar,
+            existingCipher,
+            targetCipher: selectedCipher
+          });
+          return;
+        }
+
+        setAppState((prev) => ({
+          ...prev,
+          [activeMode]: {
+            ...prev[activeMode],
+            mapping: {
+              ...prev[activeMode].mapping,
+              [selectedCipher]: plainChar
+            }
+          }
+        }));
+      };
+
+      // Tausch bei Doppelbelegung durchführen
+      const handleConfirmSwap = () => {
+        if (!conflictModal) return;
+        const { plainChar, existingCipher, targetCipher } = conflictModal;
+
+        if (missionState.locked[existingCipher]) {
+          setStatusBanner({
+            type: 'warn',
+            text: `${plainChar} gehört bereits fest zu ${existingCipher} und kann nicht getauscht werden.`
+          });
+          setConflictModal(null);
+          return;
+        }
+
+        setAppState((prev) => {
+          const nextMapping = { ...prev[activeMode].mapping };
+          const previousTargetPlain = nextMapping[targetCipher];
+          nextMapping[targetCipher] = plainChar;
+          if (previousTargetPlain) {
+            nextMapping[existingCipher] = previousTargetPlain;
+          } else {
+            delete nextMapping[existingCipher];
+          }
+          return {
+            ...prev,
+            [activeMode]: {
+              ...prev[activeMode],
+              mapping: nextMapping
+            }
+          };
+        });
+        setConflictModal(null);
+      };
+
+      // Zuordnung des gewählten Geheimtextbuchstabens löschen
+      const handleClearSelected = () => {
+        if (!selectedCipher) return;
+        if (missionState.locked[selectedCipher]) return;
+
+        setAppState((prev) => {
+          const nextMapping = { ...prev[activeMode].mapping };
+          delete nextMapping[selectedCipher];
+          return {
+            ...prev,
+            [activeMode]: {
+              ...prev[activeMode],
+              mapping: nextMapping
+            }
+          };
+        });
+      };
+
+      // Anfrage an die Zentrale ("Prüfen")
+      const handleCheckSolution = () => {
+        if (missionState.checksLeft <= 0) return;
+
+        const nextLocked = { ...missionState.locked };
+        const wrongCiphers = {};
+        let newlyLockedCount = 0;
+        let wrongCount = 0;
+
+        analysis.presentLetters.forEach((cipherCh) => {
+          const userPlain = missionState.mapping[cipherCh];
+          if (!userPlain) return; // Leere bleiben neutral
+          if (nextLocked[cipherCh]) return; // Bereits eingerastete bleiben
+
+          if (userPlain === missionData.cipherToPlain[cipherCh]) {
+            nextLocked[cipherCh] = true;
+            newlyLockedCount++;
+          } else {
+            wrongCiphers[cipherCh] = true;
+            wrongCount++;
+          }
+        });
+
+        const remaining = missionState.checksLeft - 1;
+
+        setAppState((prev) => ({
+          ...prev,
+          [activeMode]: {
+            ...prev[activeMode],
+            locked: nextLocked,
+            checksLeft: remaining
+          }
+        }));
+
+        if (wrongCount > 0) {
+          setFlashErrorCiphers(wrongCiphers);
+          setTimeout(() => setFlashErrorCiphers({}), 1200);
+        }
+
+        const summaryText =
+          wrongCount === 0 && newlyLockedCount === 0
+            ? 'Keine neuen Zuordnungen zum Prüfen eingetragen.'
+            : `${newlyLockedCount} richtig (grün eingerastet), ${wrongCount} falsch (bleiben änderbar).`;
+
+        setCheckModalData({
+          summaryText,
+          remainingChecks: remaining
+        });
+      };
+
+      // Tipp freischalten
+      const handleConfirmTip = (tipNum) => {
+        setAppState((prev) => {
+          const currentUnlocked = prev[activeMode].unlockedTips;
+          if (currentUnlocked.includes(tipNum)) return prev;
+          return {
+            ...prev,
+            [activeMode]: {
+              ...prev[activeMode],
+              unlockedTips: [...currentUnlocked, tipNum]
+            }
+          };
+        });
+        setPendingTipConfirm(null);
+      };
+
+      // Tipp 4: Joker auslösen
+      const handleUseJoker = () => {
+        if (missionState.jokerUsed) return;
+
+        // Häufigsten Geheimtextbuchstaben finden, der noch nicht richtig zugeordnet ist
+        const sortedByFreq = [...analysis.stats]
+          .filter((s) => s.count > 0)
+          .sort((a, b) => b.count - a.count);
+
+        const targetStat = sortedByFreq.find(
+          (s) => missionState.mapping[s.letter] !== missionData.cipherToPlain[s.letter]
+        );
+
+        if (!targetStat) return;
+
+        const targetCipher = targetStat.letter;
+        const correctPlain = missionData.cipherToPlain[targetCipher];
+
+        setAppState((prev) => {
+          const nextMapping = { ...prev[activeMode].mapping };
+          // Falls der Klartextbuchstabe woanders falsch eingetragen war, dort entfernen
+          Object.keys(nextMapping).forEach((cKey) => {
+            if (nextMapping[cKey] === correctPlain && cKey !== targetCipher) {
+              delete nextMapping[cKey];
+            }
+          });
+          nextMapping[targetCipher] = correctPlain;
+
+          return {
+            ...prev,
+            [activeMode]: {
+              ...prev[activeMode],
+              mapping: nextMapping,
+              locked: {
+                ...prev[activeMode].locked,
+                [targetCipher]: true
+              },
+              jokerUsed: true
+            }
+          };
+        });
+
+        setSelectedCipher(targetCipher);
+        setStatusBanner({
+          type: 'success',
+          text: `Joker eingesetzt: Geheimtextbuchstabe ${targetCipher} entspricht dem Klartextbuchstaben ${correctPlain}.`
+        });
+      };
+
+      // Zufälligen Agententeam-Namen erzeugen
+      const handleGenerateTeamName = () => {
+        const adj = TEAM_ADJECTIVES[Math.floor(Math.random() * TEAM_ADJECTIVES.length)];
+        const noun = TEAM_NOUNS[Math.floor(Math.random() * TEAM_NOUNS.length)];
+        setAppState((prev) => ({
+          ...prev,
+          teamName: `Team ${adj} ${noun}`
+        }));
+      };
+
+      // Lehrer-Funktionen
+      const handleTeacherLogin = (e) => {
+        e.preventDefault();
+        if (teacherPwInput === CONFIG.lehrerPasswort) {
+          setShowTeacherAuth(false);
+          setTeacherPwInput('');
+          setTeacherPwError(false);
+          setShowTeacherMenu(true);
+        } else {
+          setTeacherPwError(true);
+        }
+      };
+
+      const handleTeacherRevealOneLetter = () => {
+        const targetCipher = analysis.presentLetters.find(
+          (c) => !missionState.locked[c]
+        );
+        if (!targetCipher) return;
+        const correctPlain = missionData.cipherToPlain[targetCipher];
+
+        setAppState((prev) => {
+          const nextMapping = { ...prev[activeMode].mapping };
+          Object.keys(nextMapping).forEach((cKey) => {
+            if (nextMapping[cKey] === correctPlain && cKey !== targetCipher) {
+              delete nextMapping[cKey];
+            }
+          });
+          nextMapping[targetCipher] = correctPlain;
+          return {
+            ...prev,
+            [activeMode]: {
+              ...prev[activeMode],
+              mapping: nextMapping,
+              locked: { ...prev[activeMode].locked, [targetCipher]: true }
+            }
+          };
+        });
+      };
+
+      const handleTeacherResetChecks = () => {
+        setAppState((prev) => ({
+          ...prev,
+          [activeMode]: {
+            ...prev[activeMode],
+            checksLeft: CONFIG.pruefungen
+          }
+        }));
+      };
+
+      const handleTeacherResetTablet = () => {
+        const fresh = createInitialAppState();
+        saveStateToStorage(fresh);
+        setAppState(fresh);
+        setSelectedCipher(null);
+        setShowTeacherMenu(false);
+        setShowTeacherSolution(false);
+        setConfirmResetAll(false);
+        setStatusBanner(null);
+        setCheckModalData(null);
+        setOnboardingStep(null);
+      };
+
+      // Unauffälliger Lehrer-Button oben links
+      const renderTeacherShieldButton = () => (
+        <button
+          type="button"
+          onClick={() => setShowTeacherAuth(true)}
+          title="Lehrkraft-Zugang"
+          aria-label="Lehrkraft-Zugang"
+          className="w-11 h-11 rounded-lg flex items-center justify-center text-[#C9A86A]/45 hover:text-[#C9A86A] hover:bg-white/5 transition-colors"
+        >
+          <Shield className="w-5 h-5" />
+        </button>
+      );
+
+      // =======================================================================
+      // VIEW 1: START / BRIEFING
+      // =======================================================================
+      if (appState.view === 'briefing') {
+        const handleStart = (e) => {
+          e.preventDefault();
+          const cleanName = appState.teamName.trim() || 'Team Schattenjäger';
+          const shouldShowTour = !appState.onboardingSeen;
+          setAppState((prev) => ({
+            ...prev,
+            teamName: cleanName,
+            view: 'main',
+            startTimeMs: prev.startTimeMs || Date.now(),
+            onboardingSeen: true
+          }));
+          if (shouldShowTour) {
+            setOnboardingStep(0);
+          }
+        };
+
+        return (
+          <div className="min-h-screen flex flex-col justify-between p-4 sm:p-6 md:p-8 max-w-4xl mx-auto w-full">
+            {/* Obere Zeile mit unauffälligem Schild-Symbol */}
+            <header className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                {renderTeacherShieldButton()}
+                <span className="text-xs sm:text-sm tracking-widest uppercase text-[#C9A86A] font-semibold">
+                  {TEXTE.agencyHeader}
+                </span>
+              </div>
+              <span className="border-2 border-[#B3261E] text-[#B3261E] px-2.5 py-0.5 text-xs sm:text-sm font-extrabold tracking-widest uppercase rounded transform -rotate-2">
+                {TEXTE.stampTopSecret}
+              </span>
+            </header>
+
+            {/* Akte Operation Schattenpost */}
+            <main className="my-6 bg-[#131B24]/90 border-2 border-[#C9A86A]/60 rounded-2xl shadow-2xl overflow-hidden">
+              {/* Aktenreiter */}
+              <div className="bg-[#243344] px-5 py-3.5 border-b border-[#C9A86A]/40 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <FileText className="w-5 h-5 text-[#C9A86A]" />
+                  <h1 className="text-lg sm:text-xl font-bold tracking-wide text-[#F6F4EE]">
+                    {TEXTE.dossierTitle}
+                  </h1>
+                </div>
+                <span className="text-xs font-cipher text-[#C9A86A] bg-[#1B2633] px-3 py-1 rounded border border-[#C9A86A]/30">
+                  FALL-NR. 07-SP • KLASSE 9
+                </span>
+              </div>
+
+              <div className="p-5 sm:p-8 space-y-6">
+                {/* Story-Einstieg (4 kurze Sätze) */}
+                <div className="bg-[#F6F4EE] text-[#1B2633] rounded-xl p-5 sm:p-6 shadow-inner relative border-l-8 border-[#C9A86A]">
+                  <div className="space-y-2.5 text-base sm:text-lg leading-relaxed font-medium">
+                    {TEXTE.briefingIntro.map((sentence, idx) => (
+                      <p key={idx}>{sentence}</p>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Bedienhilfe in 3 Punkten */}
+                <div className="bg-[#1B2633] border border-[#C9A86A]/30 rounded-xl p-4 sm:p-5">
+                  <h2 className="text-sm uppercase tracking-wider text-[#C9A86A] font-bold mb-3">
+                    {TEXTE.helpTitle}
+                  </h2>
+                  <ol className="space-y-2.5 text-sm sm:text-base text-[#F6F4EE]/90">
+                    {TEXTE.helpPoints.map((point, i) => (
+                      <li key={i} className="flex items-start gap-3">
+                        <span className="w-6 h-6 rounded-full bg-[#C9A86A] text-[#1B2633] font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
+                          {i + 1}
+                        </span>
+                        <span>{point}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+
+                {/* Teamname & Start */}
+                <form onSubmit={handleStart} className="space-y-4 pt-1">
+                  <div>
+                    <label
+                      htmlFor="teamNameInput"
+                      className="block text-sm font-semibold text-[#C9A86A] mb-2"
+                    >
+                      {TEXTE.teamLabel}
+                    </label>
+                    <div className="flex flex-col sm:flex-row gap-3">
+                      <input
+                        id="teamNameInput"
+                        type="text"
+                        maxLength={32}
+                        value={appState.teamName}
+                        onChange={(e) =>
+                          setAppState((prev) => ({ ...prev, teamName: e.target.value }))
+                        }
+                        placeholder={TEXTE.teamPlaceholder}
+                        className="flex-1 min-h-[48px] px-4 rounded-xl bg-[#1B2633] border-2 border-[#C9A86A]/50 focus:border-[#C9A86A] focus:outline-none text-[#F6F4EE] text-base placeholder-[#F6F4EE]/35"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleGenerateTeamName}
+                        className="min-h-[48px] px-4 rounded-xl bg-[#243344] hover:bg-[#2E4156] active:scale-[0.99] border border-[#C9A86A]/50 text-[#C9A86A] font-semibold flex items-center justify-center gap-2 transition-all"
+                      >
+                        <Shuffle className="w-4 h-4" />
+                        <span>{TEXTE.btnRandomTeam}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full min-h-[54px] rounded-xl bg-[#C9A86A] hover:bg-[#D6B77B] active:scale-[0.99] text-[#1B2633] font-extrabold text-lg tracking-wide shadow-lg flex items-center justify-center gap-2.5 transition-all"
+                  >
+                    <span>{TEXTE.btnStartMission}</span>
+                    <ArrowRight className="w-5 h-5" />
+                  </button>
+                </form>
+              </div>
+            </main>
+
+            <footer className="text-center text-xs text-[#F6F4EE]/45">
+              Informatik • Kryptografie • Monoalphabetische Substitution & Häufigkeitsanalyse
+            </footer>
+
+            {renderTeacherModals()}
+          </div>
+        );
+      }
+
+      // =======================================================================
+      // VIEW 6: ENTSCHLÜSSELT (Nach erfolgreichem Hauptauftrag)
+      // =======================================================================
+      if (appState.view === 'decrypted') {
+        const start = appState.startTimeMs || Date.now();
+        const end = appState.endTimeMs || Date.now();
+        const elapsedMinutes = Math.max(1, Math.round((end - start) / 60000));
+
+        const handleGoToBonus = () => {
+          setStatusBanner(null);
+          setCheckModalData(null);
+          setSelectedCipher(null);
+          setShowTipsPanel(false);
+          setAppState((prev) => ({
+            ...prev,
+            view: 'bonus',
+            bonus: {
+              ...prev.bonus,
+              checksLeft: CONFIG.pruefungen
+            }
+          }));
+        };
+
+        return (
+          <div className="min-h-screen flex flex-col justify-between p-4 sm:p-6 md:p-8 max-w-4xl mx-auto w-full">
+            <header className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                {renderTeacherShieldButton()}
+                <span className="text-xs sm:text-sm font-bold text-[#C9A86A] tracking-wider uppercase">
+                  {appState.teamName}
+                </span>
+              </div>
+              <span className="text-xs font-cipher text-[#F6F4EE]/60">MISSION 07 ABGESCHLOSSEN</span>
+            </header>
+
+            <main className="my-6 bg-[#131B24] border-2 border-[#C9A86A] rounded-2xl p-5 sm:p-8 shadow-2xl space-y-6 relative overflow-hidden">
+              {/* Stempel-Animation */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#C9A86A]/30 pb-5">
+                <div>
+                  <p className="text-xs uppercase tracking-widest text-[#C9A86A] font-semibold">
+                    Geheimbotschaft der Schattenpost
+                  </p>
+                  <h1 className="text-2xl sm:text-3xl font-extrabold text-[#F6F4EE] mt-1">
+                    Eure Zeit: {elapsedMinutes} {elapsedMinutes === 1 ? 'Minute' : 'Minuten'}
+                  </h1>
+                  <p className="text-xs sm:text-sm text-[#F6F4EE]/70 mt-1">
+                    Vergleich: Ein Brute-Force-Angriff hätte bei 26! Schlüsseln ewig gedauert.
+                  </p>
+                </div>
+
+                <div className="self-start sm:self-center">
+                  <div className="animate-stamp border-4 border-emerald-500 text-emerald-400 px-4 py-1.5 rounded-lg font-extrabold text-xl sm:text-2xl tracking-widest uppercase shadow-lg bg-emerald-950/40">
+                    {TEXTE.stampDecrypted}
+                  </div>
+                </div>
+              </div>
+
+              {/* Vollständiger Klartext (Code bewusst NICHT hervorgehoben) */}
+              <div className="bg-[#F6F4EE] text-[#1B2633] rounded-xl p-5 sm:p-6 shadow-inner border-l-8 border-emerald-600">
+                <p className="font-cipher text-base sm:text-lg md:text-xl leading-relaxed font-bold tracking-wide">
+                  {MISSIONS.main.klartext}
+                </p>
+              </div>
+
+              {/* Arbeitsauftrag */}
+              <div className="bg-[#243344] border border-[#C9A86A]/50 rounded-xl p-5 flex items-start gap-3.5">
+                <Award className="w-6 h-6 text-[#C9A86A] shrink-0 mt-0.5" />
+                <p className="text-base sm:text-lg font-medium text-[#F6F4EE] leading-relaxed">
+                  {TEXTE.decryptedOrder}
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={handleGoToBonus}
+                  className="flex-1 min-h-[54px] px-6 rounded-xl bg-[#C9A86A] hover:bg-[#D6B77B] active:scale-[0.99] text-[#1B2633] font-extrabold text-lg flex items-center justify-center gap-2.5 shadow-lg transition-all"
+                >
+                  <span>{TEXTE.btnStartBonus}</span>
+                  <ArrowRight className="w-5 h-5" />
+                </button>
+              </div>
+            </main>
+
+            <footer className="text-center text-xs text-[#F6F4EE]/45">
+              Agentur für sichere Kommunikation • Einsatzbericht gespeichert
+            </footer>
+
+            {renderTeacherModals()}
+          </div>
+        );
+      }
+
+      // =======================================================================
+      // VIEW 2 & 7: CODEKNACKER-ARBEITSPLATZ (Hauptauftrag & Bonusmission)
+      // =======================================================================
+      const isBonus = activeMode === 'bonus';
+      const totalUniqueCiphers = analysis.presentLetters.length;
+      const assignedCount = analysis.presentLetters.filter(
+        (ch) => Boolean(missionState.mapping[ch])
+      ).length;
+      const lockedCount = analysis.presentLetters.filter(
+        (ch) => Boolean(missionState.locked[ch])
+      ).length;
+      const progressPercent =
+        totalUniqueCiphers > 0 ? Math.round((assignedCount / totalUniqueCiphers) * 100) : 0;
+
+      // Inverse Map für Anzeige in der Schlüsselleiste (Klartext A–Z -> zugeordneter Geheimtextbuchstabe)
+      const plainToAssignedCipher = {};
+      Object.entries(missionState.mapping).forEach(([cCh, pCh]) => {
+        if (pCh) plainToAssignedCipher[pCh] = cCh;
+      });
+
+      // Sortierte Häufigkeitsliste für das Häufigkeitspanel
+      const sortedCipherStats = [...analysis.stats]
+        .filter((item) => item.count > 0)
+        .sort((a, b) => {
+          if (freqSortMode === 'count') {
+            return b.count - a.count || a.letter.localeCompare(b.letter);
+          }
+          return a.letter.localeCompare(b.letter);
+        });
+
+      const maxCipherPct = Math.max(...sortedCipherStats.map((s) => s.pct), 1);
+
+      return (
+        <div className="min-h-screen flex flex-col bg-[#1B2633] text-[#F6F4EE]">
+          {/* =====================================================================
+              KOPFZEILE (Agentenausweis, Fortschritt, Prüf-Zähler, Panels)
+             ===================================================================== */}
+          <header className="sticky top-0 z-30 bg-[#131B24]/95 backdrop-blur border-b border-[#C9A86A]/40 px-3 sm:px-5 py-2.5 shadow-md">
+            <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
+              {/* Links: Lehrer-Schild + Agentenausweis */}
+              <div className="flex items-center gap-2">
+                {renderTeacherShieldButton()}
+                <div className="bg-[#243344] border border-[#C9A86A]/50 rounded-xl px-3 py-1.5 flex items-center gap-2.5">
+                  <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+                  <div>
+                    <div className="text-[10px] uppercase tracking-widest text-[#C9A86A] font-bold leading-none">
+                      {isBonus ? 'BONUSMISSION' : 'AGENTENTEAM'}
+                    </div>
+                    <div className="text-sm sm:text-base font-bold text-[#F6F4EE] leading-tight truncate max-w-[150px] sm:max-w-[220px]">
+                      {appState.teamName || 'Team Schattenjäger'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Mitte: Fortschrittsbalken */}
+              <div className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 max-w-md">
+                <div className="flex items-center justify-between text-xs mb-1">
+                  <span className="text-[#F6F4EE]/80 font-medium">
+                    {TEXTE.progressLabel}:{' '}
+                    <strong className="text-[#C9A86A]">
+                      {assignedCount} von {totalUniqueCiphers}
+                    </strong>{' '}
+                    Geheimtextbuchstaben
+                  </span>
+                  {lockedCount > 0 && (
+                    <span className="text-emerald-400 font-semibold">
+                      {lockedCount} bestätigt
+                    </span>
+                  )}
+                </div>
+                <div className="w-full h-2.5 bg-[#1B2633] rounded-full overflow-hidden border border-[#C9A86A]/30">
+                  <div
+                    className="h-full bg-[#C9A86A] transition-all duration-300"
+                    style={{ width: `${progressPercent}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* Rechts: Tour-Button + Häufigkeit + Tipps */}
+              <div className="order-2 lg:order-3 flex items-center gap-2">
+                {/* Button Kurzeinführung / Tour */}
+                <button
+                  type="button"
+                  onClick={() => setOnboardingStep(0)}
+                  title="Kurzeinführung anzeigen"
+                  aria-label="Kurzeinführung anzeigen"
+                  className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl font-semibold text-sm flex items-center justify-center bg-[#243344] text-[#C9A86A] border border-[#C9A86A]/40 hover:border-[#C9A86A] transition-all"
+                >
+                  <HelpCircle className="w-5 h-5" />
+                </button>
+
+                {/* Button Häufigkeit */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowFreqPanel((v) => !v);
+                    setShowTipsPanel(false);
+                  }}
+                  className={`min-h-[44px] px-3.5 rounded-xl font-semibold text-sm flex items-center gap-2 border transition-all ${
+                    showFreqPanel
+                      ? 'bg-[#C9A86A] text-[#1B2633] border-[#C9A86A]'
+                      : 'bg-[#243344] text-[#F6F4EE] border-[#C9A86A]/40 hover:border-[#C9A86A]'
+                  }`}
+                >
+                  <BarChart3 className="w-4 h-4" />
+                  <span>{TEXTE.btnFrequency}</span>
+                </button>
+
+                {/* Button Tipps (nur im Hauptauftrag) */}
+                {!isBonus && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowTipsPanel((v) => !v);
+                      setShowFreqPanel(false);
+                    }}
+                    className={`min-h-[44px] px-3.5 rounded-xl font-semibold text-sm flex items-center gap-2 border transition-all ${
+                      showTipsPanel
+                        ? 'bg-[#C9A86A] text-[#1B2633] border-[#C9A86A]'
+                        : 'bg-[#243344] text-[#F6F4EE] border-[#C9A86A]/40 hover:border-[#C9A86A]'
+                    }`}
+                  >
+                    <Lightbulb className="w-4 h-4" />
+                    <span>{TEXTE.btnTips}</span>
+                    {missionState.unlockedTips.length > 0 && (
+                      <span className="text-xs px-1.5 py-0.5 rounded-full bg-[#1B2633] text-[#C9A86A]">
+                        {missionState.unlockedTips.length}/4
+                      </span>
+                    )}
+                  </button>
+                )}
+
+                {/* Button Prüfen oben rechts in der Bonusmission */}
+                {isBonus && (
+                  <button
+                    type="button"
+                    disabled={missionState.checksLeft <= 0}
+                    onClick={handleCheckSolution}
+                    className={`min-h-[44px] px-3.5 rounded-xl font-bold text-sm flex items-center gap-2 transition-all ${
+                      missionState.checksLeft > 0
+                        ? 'bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white shadow'
+                        : 'bg-[#243344] text-[#F6F4EE]/40 cursor-not-allowed border border-white/10'
+                    }`}
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>
+                      {TEXTE.btnCheck} ({missionState.checksLeft}/{CONFIG.pruefungen})
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </header>
+
+          {/* =====================================================================
+              HAUPTBEREICH (Großzügiger unterer Abstand, damit Leiste nie verdeckt)
+             ===================================================================== */}
+          <main className="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-5 pt-4 pb-64 sm:pb-52 space-y-4">
+            {/* Bonusmission-Auftrag (nur in Bonusmission sichtbar) */}
+            {isBonus && (
+              <section className="bg-[#131B24] border-2 border-[#C9A86A]/70 rounded-2xl p-4 sm:p-5 space-y-3 shadow-lg">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <h1 className="text-base sm:text-lg font-extrabold text-[#C9A86A] uppercase tracking-wide">
+                    {TEXTE.bonusTitle}
+                  </h1>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAppState((prev) => ({ ...prev, view: 'decrypted' }))
+                    }
+                    className="min-h-[44px] px-3 rounded-lg bg-[#243344] text-xs font-semibold text-[#F6F4EE]/80 hover:text-[#F6F4EE]"
+                  >
+                    Zurück zum Hauptbericht
+                  </button>
+                </div>
+                <p className="text-sm sm:text-base text-[#F6F4EE]/90">{TEXTE.bonusOrder}</p>
+              </section>
+            )}
+
+            {/* Präsenter Hinweis auf insgesamt 3 Prüfungen & Prüf-Aktion */}
+            <section className="bg-[#131B24] border-2 border-[#C9A86A]/65 rounded-2xl p-3.5 sm:p-4 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start sm:items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#B3261E]/20 border border-[#B3261E] flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5 text-[#ef4444]" />
+                </div>
+                <div className="text-xs sm:text-sm space-y-0.5">
+                  <div className="font-bold text-[#F6F4EE]">
+                    {TEXTE.checksBannerNotice}
+                  </div>
+                  <div className="text-[#C9A86A] font-semibold">
+                    {TEXTE.checksLabel}: {missionState.checksLeft} von {CONFIG.pruefungen} übrig –{' '}
+                    <span className="text-[#F6F4EE]/80 font-normal">
+                      {missionState.checksLeft > 0
+                        ? TEXTE.checksWarningBefore
+                        : TEXTE.checksWarningEmpty}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {!isBonus && (
+                <button
+                  type="button"
+                  disabled={missionState.checksLeft <= 0}
+                  onClick={handleCheckSolution}
+                  className={`min-h-[46px] px-5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 shrink-0 transition-all ${
+                    missionState.checksLeft > 0
+                      ? 'bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white shadow'
+                      : 'bg-[#243344] text-[#F6F4EE]/40 cursor-not-allowed border border-white/10'
+                  }`}
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>
+                    {TEXTE.btnCheck} ({missionState.checksLeft}/{CONFIG.pruefungen})
+                  </span>
+                </button>
+              )}
+            </section>
+
+            {/* Statusmeldung (z. B. Joker oder Sperr-Info) */}
+            {statusBanner && (
+              <div
+                className={`rounded-xl px-4 py-3 text-sm font-medium flex items-center justify-between gap-3 border ${
+                  statusBanner.type === 'success'
+                    ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-200'
+                    : statusBanner.type === 'warn'
+                    ? 'bg-[#B3261E]/25 border-[#B3261E] text-red-200'
+                    : 'bg-[#243344] border-[#C9A86A]/50 text-[#F6F4EE]'
+                }`}
+              >
+                <span>{statusBanner.text}</span>
+                <button
+                  type="button"
+                  onClick={() => setStatusBanner(null)}
+                  className="p-1.5 rounded-lg hover:bg-white/10"
+                  aria-label="Hinweis schließen"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
+            {/* =================================================================
+                EINKLAPPBARE SCHLÜSSELLEISTE (Kompakt tabellarisch: Klar / Geheim)
+               ================================================================= */}
+            <section className="bg-[#131B24] border border-[#C9A86A]/40 rounded-xl overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setKeyStripOpen((v) => !v)}
+                className="w-full min-h-[44px] px-3.5 py-2 flex items-center justify-between text-left hover:bg-white/5 transition-colors"
+              >
+                <div className="flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-[#C9A86A]" />
+                  <span className="text-xs sm:text-sm font-bold text-[#C9A86A]">
+                    {TEXTE.keyStripTitle}
+                  </span>
+                </div>
+                {keyStripOpen ? (
+                  <ChevronUp className="w-4 h-4 text-[#C9A86A]" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-[#C9A86A]" />
+                )}
+              </button>
+
+              {keyStripOpen && (
+                <div className="px-3.5 pb-3 pt-1 border-t border-[#C9A86A]/20 overflow-x-auto">
+                  <table className="w-full border-collapse font-cipher text-xs text-center">
+                    <thead>
+                      <tr className="bg-[#1B2633]">
+                        <th className="px-1.5 py-1 text-left text-[10px] font-sans font-semibold text-[#F6F4EE]/60 border border-white/10">
+                          Klar
+                        </th>
+                        {ALPHABET.map((plainCh) => (
+                          <th
+                            key={plainCh}
+                            className="px-1 py-1 font-bold text-[#F6F4EE]/80 border border-white/10 min-w-[22px]"
+                          >
+                            {plainCh}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td className="px-1.5 py-1 text-left text-[10px] font-sans font-semibold text-[#C9A86A] border border-white/10 bg-[#1B2633]">
+                          Geheim
+                        </td>
+                        {ALPHABET.map((plainCh) => {
+                          const assignedCipher = plainToAssignedCipher[plainCh];
+                          const isLocked =
+                            assignedCipher && missionState.locked[assignedCipher];
+                          const isSelected =
+                            assignedCipher && selectedCipher === assignedCipher;
+
+                          return (
+                            <td
+                              key={plainCh}
+                              onClick={() => {
+                                if (assignedCipher) setSelectedCipher(assignedCipher);
+                              }}
+                              className={`px-1 py-1 font-extrabold border border-white/10 transition-colors ${
+                                assignedCipher ? 'cursor-pointer' : ''
+                              } ${
+                                isSelected
+                                  ? 'bg-[#C9A86A] text-[#1B2633]'
+                                  : isLocked
+                                  ? 'bg-emerald-950/60 text-emerald-300'
+                                  : assignedCipher
+                                  ? 'bg-[#243344] text-[#C9A86A]'
+                                  : 'text-[#F6F4EE]/25'
+                              }`}
+                            >
+                              {assignedCipher || '·'}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            {/* =================================================================
+                GEHEIMTEXT-ARBEITSFLÄCHE (Wortweise umbrochen, Kacheln)
+               ================================================================= */}
+            <section className="bg-[#131B24]/95 border-2 border-[#C9A86A]/45 rounded-2xl p-4 sm:p-6 shadow-xl">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 pb-3 border-b border-white/10">
+                <p className="text-xs sm:text-sm text-[#F6F4EE]/85 leading-relaxed">
+                  {TEXTE.workspaceInstruction}
+                </p>
+                {selectedCipher && (
+                  <div className="text-xs sm:text-sm font-semibold text-[#C9A86A] shrink-0 bg-[#243344] px-3 py-1.5 rounded-lg border border-[#C9A86A]/30">
+                    Ausgewählt:{' '}
+                    <span className="font-cipher text-base font-extrabold text-[#F6F4EE]">
+                      {selectedCipher}
+                    </span>{' '}
+                    ({analysis.counts[selectedCipher] || 0}× im Text)
+                  </div>
+                )}
+              </div>
+
+              {/* Wörter als untrennbare Flex-Blöcke */}
+              <div className="flex flex-wrap gap-x-5 gap-y-4">
+                {words.map((word, wIdx) => (
+                  <div key={wIdx} className="inline-flex flex-nowrap items-center gap-1">
+                    {word.split('').map((char, cIdx) => {
+                      const isLetter = ALPHABET.includes(char);
+
+                      // Satzzeichen (Punkt, Komma) unverschlüsselt anzeigen
+                      if (!isLetter) {
+                        return (
+                          <div
+                            key={cIdx}
+                            className="w-5 sm:w-6 h-16 sm:h-[72px] flex flex-col justify-end items-center pb-2 font-cipher text-xl sm:text-2xl font-bold text-[#F6F4EE]"
+                          >
+                            {char}
+                          </div>
+                        );
+                      }
+
+                      const isSelected = selectedCipher === char;
+                      const mappedPlain = missionState.mapping[char] || '';
+                      const isLocked = Boolean(missionState.locked[char]);
+                      const isFlashingError = Boolean(flashErrorCiphers[char]);
+
+                      return (
+                        <button
+                          key={cIdx}
+                          type="button"
+                          onClick={() => setSelectedCipher(char)}
+                          aria-label={`Geheimtextbuchstabe ${char}${
+                            mappedPlain ? `, zugeordnet ${mappedPlain}` : ''
+                          }`}
+                          className={`w-10 sm:w-11 min-h-[64px] sm:min-h-[72px] rounded-lg border-2 flex flex-col items-center justify-between py-1.5 transition-all ${
+                            isFlashingError ? 'animate-flash-error' : ''
+                          } ${
+                            isLocked
+                              ? 'bg-emerald-950/55 border-emerald-500 shadow-sm'
+                              : isSelected
+                              ? 'bg-[#2B3E54] border-[#C9A86A] ring-2 ring-[#C9A86A]/50 -translate-y-0.5 shadow-md'
+                              : 'bg-[#1B2633] border-[#C9A86A]/30 hover:border-[#C9A86A]/70'
+                          }`}
+                        >
+                          {/* Oben: Geheimtextbuchstabe (Courier, hell) */}
+                          <span className="font-cipher text-sm sm:text-base font-bold text-[#F6F4EE]/90 leading-none">
+                            {char}
+                          </span>
+
+                          {/* Trennlinie */}
+                          <span className="w-6 h-[1px] bg-white/15" />
+
+                          {/* Unten: Klartextbuchstabe (Courier, Signalrot oder Grün wenn eingerastet) */}
+                          <span
+                            className={`font-cipher text-lg sm:text-xl font-extrabold leading-none h-6 flex items-center justify-center ${
+                              isLocked
+                                ? 'text-emerald-400'
+                                : mappedPlain
+                                ? 'text-[#ff4d42]'
+                                : 'text-[#F6F4EE]/20'
+                            }`}
+                          >
+                            {mappedPlain || '_'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </section>
+          </main>
+
+          {/* =====================================================================
+              POP-UP FENSTER: HÄUFIGKEIT (Balkendiagramm der Geheimbotschaft)
+             ===================================================================== */}
+          {showFreqPanel && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={TEXTE.freqPanelTitle}
+              className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+            >
+              <div className="bg-[#131B24] border-2 border-[#C9A86A] rounded-2xl max-w-4xl w-full max-h-[85vh] flex flex-col p-4 sm:p-6 shadow-2xl space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#C9A86A]/25 pb-3">
+                  <div>
+                    <h2 className="text-base sm:text-lg font-bold text-[#C9A86A]">
+                      {TEXTE.freqPanelTitle}
+                    </h2>
+                    <p className="text-xs text-[#F6F4EE]/75">{TEXTE.freqHint}</p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setFreqSortMode('count')}
+                      className={`min-h-[44px] px-3 rounded-lg text-xs sm:text-sm font-semibold border ${
+                        freqSortMode === 'count'
+                          ? 'bg-[#C9A86A] text-[#1B2633] border-[#C9A86A]'
+                          : 'bg-[#243344] text-[#F6F4EE] border-[#C9A86A]/30'
+                      }`}
+                    >
+                      {TEXTE.freqSortByCount}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFreqSortMode('alpha')}
+                      className={`min-h-[44px] px-3 rounded-lg text-xs sm:text-sm font-semibold border ${
+                        freqSortMode === 'alpha'
+                          ? 'bg-[#C9A86A] text-[#1B2633] border-[#C9A86A]'
+                          : 'bg-[#243344] text-[#F6F4EE] border-[#C9A86A]/30'
+                      }`}
+                    >
+                      {TEXTE.freqSortAlpha}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowFreqPanel(false)}
+                      className="min-h-[44px] min-w-[44px] rounded-lg bg-[#243344] flex items-center justify-center text-[#F6F4EE]/80 hover:text-white"
+                      aria-label="Häufigkeit schließen"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Balkendiagramm (bewusst ohne deutsche Vergleichswerte) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 overflow-y-auto pr-1 flex-1">
+                  {sortedCipherStats.map((item) => {
+                    const isSelected = selectedCipher === item.letter;
+                    const mappedPlain = missionState.mapping[item.letter];
+                    const isLocked = missionState.locked[item.letter];
+                    const widthPct = Math.max(6, Math.round((item.pct / maxCipherPct) * 100));
+
+                    return (
+                      <button
+                        key={item.letter}
+                        type="button"
+                        onClick={() => {
+                          setSelectedCipher(item.letter);
+                          setShowFreqPanel(false);
+                        }}
+                        className={`min-h-[46px] px-3 py-2 rounded-xl border text-left flex items-center gap-3 transition-all ${
+                          isSelected
+                            ? 'bg-[#243344] border-[#C9A86A] ring-2 ring-[#C9A86A]/40'
+                            : 'bg-[#1B2633] border-white/10 hover:border-[#C9A86A]/50'
+                        }`}
+                      >
+                        <div className="w-9 shrink-0 font-cipher font-extrabold text-base text-[#F6F4EE] flex items-center gap-1">
+                          <span>{item.letter}</span>
+                          {mappedPlain && (
+                            <span
+                              className={`text-xs px-1 rounded ${
+                                isLocked
+                                  ? 'bg-emerald-600/30 text-emerald-300'
+                                  : 'bg-[#B3261E]/30 text-red-300'
+                              }`}
+                            >
+                              {mappedPlain}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex-1">
+                          <div className="w-full h-3 bg-[#131B24] rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-[#C9A86A] rounded-full"
+                              style={{ width: `${widthPct}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="w-20 text-right font-cipher text-xs text-[#F6F4EE]/85 shrink-0">
+                          {item.count}× ({item.pct.toFixed(1)}%)
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* =====================================================================
+              POP-UP FENSTER: TIPPS (Gestuft, nacheinander freischaltbar)
+             ===================================================================== */}
+          {showTipsPanel && !isBonus && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={TEXTE.tipsPanelTitle}
+              className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+            >
+              <div className="bg-[#131B24] border-2 border-[#C9A86A] rounded-2xl max-w-4xl w-full max-h-[85vh] flex flex-col p-4 sm:p-6 shadow-2xl space-y-4">
+                <div className="flex items-center justify-between border-b border-[#C9A86A]/25 pb-3">
+                  <div className="flex items-center gap-2">
+                    <Lightbulb className="w-5 h-5 text-[#C9A86A]" />
+                    <h2 className="text-base sm:text-lg font-bold text-[#C9A86A]">
+                      {TEXTE.tipsPanelTitle}
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowTipsPanel(false);
+                      setPendingTipConfirm(null);
+                    }}
+                    className="min-h-[44px] min-w-[44px] rounded-lg bg-[#243344] flex items-center justify-center text-[#F6F4EE]/80 hover:text-white"
+                    aria-label="Tipps schließen"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                {/* Bestätigungsdialog vor dem Öffnen eines Tipps */}
+                {pendingTipConfirm !== null && (
+                  <div className="bg-[#243344] border border-[#C9A86A] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <p className="font-semibold text-sm sm:text-base text-[#F6F4EE]">
+                      {TEXTE.tipsConfirmQuestion(pendingTipConfirm)}
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleConfirmTip(pendingTipConfirm)}
+                        className="min-h-[44px] px-4 rounded-lg bg-[#C9A86A] text-[#1B2633] font-bold text-sm"
+                      >
+                        {TEXTE.btnYesOpen}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPendingTipConfirm(null)}
+                        className="min-h-[44px] px-4 rounded-lg bg-[#1B2633] text-[#F6F4EE] font-semibold text-sm"
+                      >
+                        {TEXTE.btnCancel}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Die 4 gestuften Tipps */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 overflow-y-auto pr-1 flex-1">
+                  {[
+                    {
+                      id: 1,
+                      title: 'Tipp 1 – Denkanstoß',
+                      body: 'Überlege, welche Buchstaben im Deutschen am häufigsten vorkommen. Es liegt nahe, dass im Deutschen häufig verwendete Buchstaben auch die in der Geheimbotschaft am häufigsten vorkommenden Buchstaben sind. Schau dir bei Bedarf dazu die Häufigkeitsübersicht an.'
+                    },
+                    {
+                      id: 2,
+                      title: 'Tipp 2 – Buchstabenhäufigkeit im Deutschen',
+                      body: 'Bei E und N ist der Vorsprung meist deutlich. Die anderen Buchstaben liegen dicht beieinander – hier helfen Wortmuster weiter.'
+                    },
+                    {
+                      id: 3,
+                      title: 'Tipp 3 – Wortmuster',
+                      body: 'Sucht kurze Wörter, die oft vorkommen: Drei Buchstaben sind oft DIE, DER, DAS oder UND. Achtet auch auf doppelte Buchstaben (SS, LL, TT, MM) und auf CH und SCH.'
+                    },
+                    {
+                      id: 4,
+                      title: 'Tipp 4 – Joker (einmalig)',
+                      body: 'Deckt den häufigsten Geheimtextbuchstaben auf, der noch nicht richtig zugeordnet ist.'
+                    }
+                  ].map((tip) => {
+                    const isUnlocked = missionState.unlockedTips.includes(tip.id);
+                    const canUnlock =
+                      tip.id === 1 || missionState.unlockedTips.includes(tip.id - 1);
+
+                    return (
+                      <div
+                        key={tip.id}
+                        className={`rounded-xl p-4 border ${
+                          isUnlocked
+                            ? 'bg-[#1B2633] border-[#C9A86A]/60'
+                            : 'bg-[#1B2633]/50 border-white/10'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                          <span className="font-bold text-sm text-[#C9A86A] flex items-center gap-2">
+                            {isUnlocked ? (
+                              <Unlock className="w-4 h-4 text-emerald-400" />
+                            ) : (
+                              <Lock className="w-4 h-4 text-[#F6F4EE]/40" />
+                            )}
+                            {tip.title}
+                          </span>
+
+                          {!isUnlocked && (
+                            <button
+                              type="button"
+                              disabled={!canUnlock}
+                              onClick={() => setPendingTipConfirm(tip.id)}
+                              className={`min-h-[44px] px-3.5 rounded-lg text-xs font-bold transition-all ${
+                                canUnlock
+                                  ? 'bg-[#C9A86A] text-[#1B2633] hover:bg-[#D6B77B]'
+                                  : 'bg-[#243344] text-[#F6F4EE]/35 cursor-not-allowed'
+                              }`}
+                            >
+                              {canUnlock ? 'Freischalten' : `Erst Tipp ${tip.id - 1}`}
+                            </button>
+                          )}
+                        </div>
+
+                        {isUnlocked ? (
+                          <div className="space-y-3 text-sm text-[#F6F4EE]/90">
+                            <p>{tip.body}</p>
+
+                            {/* Tipp 2: Ausschließlich Häufigkeiten der deutschen Sprache */}
+                            {tip.id === 2 && (
+                              <div className="bg-[#131B24] rounded-lg p-3 border border-[#C9A86A]/30">
+                                <div className="text-xs font-bold text-[#C9A86A] uppercase mb-2">
+                                  Häufigkeit im Deutschen (nach Beutelspacher)
+                                </div>
+                                <div className="space-y-1 max-h-48 overflow-y-auto pr-1">
+                                  {Object.entries(HAEUFIGKEIT_DE).map(([ch, pct]) => (
+                                    <div
+                                      key={ch}
+                                      className="flex items-center gap-2 font-cipher text-xs"
+                                    >
+                                      <span className="w-4 font-bold text-[#F6F4EE]">{ch}</span>
+                                      <div className="flex-1 h-2 bg-[#1B2633] rounded-full overflow-hidden">
+                                        <div
+                                          className="h-full bg-emerald-500 rounded-full"
+                                          style={{
+                                            width: `${Math.max(4, (pct / 17.4) * 100)}%`
+                                          }}
+                                        />
+                                      </div>
+                                      <span className="w-12 text-right text-[#F6F4EE]/75">
+                                        {pct.toFixed(2)}%
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Tipp 4: Einmaliger Joker-Button */}
+                            {tip.id === 4 && (
+                              <button
+                                type="button"
+                                disabled={missionState.jokerUsed}
+                                onClick={handleUseJoker}
+                                className={`w-full min-h-[46px] px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 ${
+                                  missionState.jokerUsed
+                                    ? 'bg-emerald-950/50 text-emerald-400 border border-emerald-600/40 cursor-default'
+                                    : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow'
+                                }`}
+                              >
+                                <Sparkles className="w-4 h-4" />
+                                <span>
+                                  {missionState.jokerUsed
+                                    ? TEXTE.jokerUsedLabel
+                                    : TEXTE.btnJokerReveal}
+                                </span>
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          <p className="text-xs text-[#F6F4EE]/45">
+                            Tipp ist noch verschlossen.
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* =====================================================================
+              FESTE BUCHSTABENLEISTE A–Z + LÖSCHTASTE AM UNTEREN RAND
+             ===================================================================== */}
+          <div className="fixed bottom-0 inset-x-0 z-30 bg-[#131B24]/95 backdrop-blur border-t-2 border-[#C9A86A]/50 px-2 sm:px-4 py-2.5 shadow-2xl">
+            <div className="max-w-5xl mx-auto">
+              <div className="grid grid-cols-7 sm:grid-cols-14 gap-1.5">
+                {ALPHABET.map((plainCh) => {
+                  const assignedToCipher = plainToAssignedCipher[plainCh];
+                  const isAssigned = Boolean(assignedToCipher);
+                  const isAssignedToCurrent =
+                    selectedCipher && missionState.mapping[selectedCipher] === plainCh;
+                  const isLockedPlain =
+                    assignedToCipher && missionState.locked[assignedToCipher];
+
+                  return (
+                    <button
+                      key={plainCh}
+                      type="button"
+                      onClick={() => handleAssignPlainLetter(plainCh)}
+                      className={`min-h-[44px] rounded-lg font-cipher font-extrabold text-base sm:text-lg flex flex-col items-center justify-center border transition-all active:scale-95 ${
+                        isAssignedToCurrent
+                          ? 'bg-[#C9A86A] text-[#1B2633] border-[#C9A86A] shadow'
+                          : isLockedPlain
+                          ? 'bg-emerald-950/70 text-emerald-300 border-emerald-600/60'
+                          : isAssigned
+                          ? 'bg-[#243344]/80 text-[#F6F4EE]/45 border-[#C9A86A]/25'
+                          : 'bg-[#F6F4EE] text-[#1B2633] border-[#F6F4EE] hover:bg-white shadow-sm'
+                      }`}
+                    >
+                      <span className="leading-none">{plainCh}</span>
+                      {isAssigned && (
+                        <span className="text-[9px] font-sans font-bold leading-none mt-0.5 opacity-80">
+                          →{assignedToCipher}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+
+                {/* Löschtaste */}
+                <button
+                  type="button"
+                  onClick={handleClearSelected}
+                  disabled={!selectedCipher || Boolean(missionState.locked[selectedCipher])}
+                  aria-label="Zuordnung löschen"
+                  className="col-span-2 min-h-[44px] rounded-lg bg-[#B3261E] hover:bg-[#c93027] disabled:opacity-35 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 border border-[#B3261E] active:scale-95 transition-all"
+                >
+                  <Delete className="w-4 h-4" />
+                  <span>Löschen</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* =====================================================================
+              POP-UP NACH JEDEM ÜBERPRÜFEN (Verbleibende Prüfungen)
+             ===================================================================== */}
+          {checkModalData && (
+            <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="bg-[#131B24] border-2 border-[#C9A86A] rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4">
+                <div className="flex items-center gap-3 text-[#C9A86A]">
+                  <CheckCircle2 className="w-6 h-6 shrink-0" />
+                  <h3 className="text-lg font-bold">Antwort der Zentrale</h3>
+                </div>
+
+                <p className="text-sm sm:text-base text-[#F6F4EE] leading-relaxed">
+                  {checkModalData.summaryText}
+                </p>
+
+                <div
+                  className={`rounded-xl p-3.5 border text-sm font-semibold ${
+                    checkModalData.remainingChecks > 0
+                      ? 'bg-[#243344] border-[#C9A86A]/50 text-[#C9A86A]'
+                      : 'bg-[#B3261E]/25 border-[#B3261E] text-red-200'
+                  }`}
+                >
+                  {checkModalData.remainingChecks > 0
+                    ? `Hinweis: Ihr habt noch ${checkModalData.remainingChecks} von ${CONFIG.pruefungen} Prüfungen übrig.`
+                    : 'Achtung: Das war eure letzte Prüfung! Ihr habt keine Prüfungen mehr übrig.'}
+                </div>
+
+                <div className="flex justify-end pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setCheckModalData(null)}
+                    className="min-h-[46px] px-5 rounded-xl bg-[#C9A86A] hover:bg-[#D6B77B] text-[#1B2633] font-bold text-sm"
+                  >
+                    Verstanden
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* =====================================================================
+              DIALOG BEI DOPPELBELEGUNG EINES KLARTEXTBUCHSTABENS
+             ===================================================================== */}
+          {conflictModal && (
+            <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="bg-[#131B24] border-2 border-[#C9A86A] rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4">
+                <div className="flex items-center gap-3 text-[#C9A86A]">
+                  <AlertTriangle className="w-6 h-6 shrink-0" />
+                  <h3 className="text-lg font-bold">Buchstabe schon vergeben</h3>
+                </div>
+
+                <p className="text-sm sm:text-base text-[#F6F4EE] leading-relaxed">
+                  <strong className="font-cipher text-[#ff4d42]">
+                    {conflictModal.plainChar}
+                  </strong>{' '}
+                  ist schon dem Geheimtextbuchstaben{' '}
+                  <strong className="font-cipher text-[#C9A86A]">
+                    {conflictModal.existingCipher}
+                  </strong>{' '}
+                  zugeordnet. Ein Klartextbuchstabe gehört immer nur zu einem
+                  Geheimtextbuchstaben.
+                </p>
+
+                <div className="flex items-center justify-end gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setConflictModal(null)}
+                    className="min-h-[46px] px-4 rounded-xl bg-[#243344] hover:bg-[#2E4156] text-[#F6F4EE] font-semibold text-sm"
+                  >
+                    {TEXTE.btnCancel}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmSwap}
+                    className="min-h-[46px] px-5 rounded-xl bg-[#C9A86A] hover:bg-[#D6B77B] text-[#1B2633] font-bold text-sm"
+                  >
+                    {TEXTE.btnSwap}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* =====================================================================
+              SCHRITTWEISES ONBOARDING-POPUP (Nach Einsatzstart & über ?)
+             ===================================================================== */}
+          {onboardingStep !== null && TEXTE.onboardingSteps[onboardingStep] && (
+            <div className="fixed inset-0 z-50 pointer-events-none flex items-center justify-center p-4 bg-[#0B1017]/35">
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label={TEXTE.onboardingSteps[onboardingStep].title}
+                className="pointer-events-auto bg-[#F6F4EE] text-[#1B2633] border-2 border-[#C9A86A] rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-[0_20px_50px_rgba(0,0,0,0.85)] space-y-4"
+              >
+                <div className="flex items-center justify-between gap-2 border-b border-[#1B2633]/15 pb-3">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#1B2633] text-[#F6F4EE] font-extrabold text-xs">
+                      {onboardingStep + 1} / {TEXTE.onboardingSteps.length}
+                    </span>
+                    <span className="text-xs uppercase tracking-wider text-[#8C6B32] font-bold">
+                      Kurzeinführung
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setOnboardingStep(null)}
+                    className="min-h-[36px] text-xs font-semibold text-[#1B2633]/70 hover:text-[#1B2633] px-2.5 py-1 rounded-lg hover:bg-[#1B2633]/10 transition-colors"
+                  >
+                    Überspringen
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="inline-block text-[11px] font-bold uppercase tracking-wider text-[#1B2633] bg-[#C9A86A]/35 px-2.5 py-0.5 rounded border border-[#C9A86A]">
+                    {TEXTE.onboardingSteps[onboardingStep].targetLabel}
+                  </div>
+                  <h3 className="text-base sm:text-lg font-extrabold text-[#1B2633]">
+                    {TEXTE.onboardingSteps[onboardingStep].title}
+                  </h3>
+                  <p className="text-sm sm:text-base text-[#1B2633]/90 leading-relaxed font-medium">
+                    {TEXTE.onboardingSteps[onboardingStep].text}
+                  </p>
+                </div>
+
+                {/* Schritt-Punkte */}
+                <div className="flex items-center justify-center gap-1.5 pt-1">
+                  {TEXTE.onboardingSteps.map((_, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setOnboardingStep(idx)}
+                      aria-label={`Schritt ${idx + 1}`}
+                      className={`h-2 rounded-full transition-all ${
+                        idx === onboardingStep
+                          ? 'w-6 bg-[#1B2633]'
+                          : 'w-2 bg-[#1B2633]/25 hover:bg-[#1B2633]/50'
+                      }`}
+                    />
+                  ))}
+                </div>
+
+                {/* Pfeil-Navigation links / rechts */}
+                <div className="flex items-center justify-between gap-3 pt-1">
+                  <button
+                    type="button"
+                    disabled={onboardingStep === 0}
+                    onClick={() => setOnboardingStep((s) => Math.max(0, s - 1))}
+                    aria-label="Vorheriger Schritt"
+                    className="min-h-[46px] px-4 rounded-xl bg-white hover:bg-[#EAE6DC] disabled:opacity-35 disabled:cursor-not-allowed text-[#1B2633] border border-[#1B2633]/25 font-bold text-sm flex items-center gap-1.5 transition-colors"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    <span>Zurück</span>
+                  </button>
+
+                  {onboardingStep < TEXTE.onboardingSteps.length - 1 ? (
+                    <button
+                      type="button"
+                      onClick={() => setOnboardingStep((s) => s + 1)}
+                      aria-label="Nächster Schritt"
+                      className="min-h-[46px] px-5 rounded-xl bg-[#C9A86A] hover:bg-[#B99658] text-[#1B2633] font-extrabold text-sm flex items-center gap-1.5 transition-colors shadow-sm"
+                    >
+                      <span>Weiter</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setOnboardingStep(null)}
+                      className="min-h-[46px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm flex items-center gap-1.5 transition-colors shadow-sm"
+                    >
+                      <span>Einsatz starten</span>
+                      <CheckCircle2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {renderTeacherModals()}
+        </div>
+      );
+
+      // =======================================================================
+      // 15. LEHRER-MENÜ (Passwort-Dialog & Steuerungs-Overlay)
+      // =======================================================================
+      function renderTeacherModals() {
+        return (
+          <>
+            {/* Passwortabfrage */}
+            {showTeacherAuth && (
+              <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+                <form
+                  onSubmit={handleTeacherLogin}
+                  className="bg-[#131B24] border-2 border-[#C9A86A] rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-[#C9A86A] font-bold">
+                      <Shield className="w-5 h-5" />
+                      <span>Zentrale • Lehrkraft-Zugang</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowTeacherAuth(false);
+                        setTeacherPwInput('');
+                        setTeacherPwError(false);
+                      }}
+                      className="w-10 h-10 rounded-lg flex items-center justify-center text-[#F6F4EE]/70 hover:bg-white/10"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs uppercase tracking-wider text-[#F6F4EE]/70 mb-1.5">
+                      Zugangspasswort
+                    </label>
+                    <input
+                      type="password"
+                      autoFocus
+                      value={teacherPwInput}
+                      onChange={(e) => {
+                        setTeacherPwInput(e.target.value);
+                        setTeacherPwError(false);
+                      }}
+                      className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#1B2633] border border-[#C9A86A]/50 focus:border-[#C9A86A] focus:outline-none text-[#F6F4EE]"
+                      placeholder="Passwort eingeben..."
+                    />
+                    {teacherPwError && (
+                      <p className="text-xs text-red-400 mt-1.5">Falsches Passwort.</p>
+                    )}
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full min-h-[46px] rounded-xl bg-[#C9A86A] text-[#1B2633] font-bold text-sm"
+                  >
+                    Anmelden
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {/* Lehrer-Steuerungsmenü */}
+            {showTeacherMenu && (
+              <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+                <div className="bg-[#131B24] border-2 border-[#C9A86A] rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+                  <div className="bg-[#243344] px-5 py-4 border-b border-[#C9A86A]/40 flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-[#C9A86A] font-bold">
+                      <Shield className="w-5 h-5" />
+                      <span>Zentrale • Lehrkraft-Steuerung</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowTeacherMenu(false);
+                        setConfirmResetAll(false);
+                      }}
+                      className="w-11 h-11 rounded-xl bg-[#1B2633] flex items-center justify-center text-[#F6F4EE]"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  <div className="p-5 overflow-y-auto space-y-5">
+                    {/* Aktionen für dieses Tablet */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setShowTeacherSolution((v) => !v)}
+                        className="min-h-[48px] px-4 rounded-xl bg-[#243344] hover:bg-[#2E4156] border border-[#C9A86A]/40 text-[#F6F4EE] font-semibold text-sm flex items-center justify-center gap-2"
+                      >
+                        <Eye className="w-4 h-4 text-[#C9A86A]" />
+                        <span>
+                          {showTeacherSolution ? 'Lösung ausblenden' : 'Lösung anzeigen'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleTeacherRevealOneLetter}
+                        disabled={appState.view !== 'main' && appState.view !== 'bonus'}
+                        className="min-h-[48px] px-4 rounded-xl bg-[#243344] hover:bg-[#2E4156] disabled:opacity-40 border border-[#C9A86A]/40 text-[#F6F4EE] font-semibold text-sm flex items-center justify-center gap-2"
+                      >
+                        <Sparkles className="w-4 h-4 text-emerald-400" />
+                        <span>1 Buchstaben aufdecken</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleTeacherResetChecks}
+                        className="min-h-[48px] px-4 rounded-xl bg-[#243344] hover:bg-[#2E4156] border border-[#C9A86A]/40 text-[#F6F4EE] font-semibold text-sm flex items-center justify-center gap-2"
+                      >
+                        <RotateCcw className="w-4 h-4 text-[#C9A86A]" />
+                        <span>Prüf-Zähler zurücksetzen</span>
+                      </button>
+
+                      {!confirmResetAll ? (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmResetAll(true)}
+                          className="min-h-[48px] px-4 rounded-xl bg-[#B3261E]/20 hover:bg-[#B3261E]/35 border border-[#B3261E] text-red-200 font-semibold text-sm flex items-center justify-center gap-2"
+                        >
+                          <RotateCcw className="w-4 h-4" />
+                          <span>Tablet komplett zurücksetzen</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleTeacherResetTablet}
+                          className="min-h-[48px] px-4 rounded-xl bg-[#B3261E] text-white font-bold text-sm flex items-center justify-center gap-2"
+                        >
+                          <span>Wirklich alles löschen?</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Lösungsansicht */}
+                    {showTeacherSolution && (
+                      <div className="bg-[#1B2633] border border-[#C9A86A]/50 rounded-xl p-4 space-y-4 text-sm">
+                        <div>
+                          <div className="text-xs uppercase tracking-wider text-[#C9A86A] font-bold">
+                            Hauptauftrag – Zahlenschloss-Code
+                          </div>
+                          <div className="font-cipher text-2xl font-extrabold text-emerald-400 mt-0.5">
+                            {MISSIONS.main.code} (SIEBEN – DREI – NEUN)
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="text-xs uppercase tracking-wider text-[#C9A86A] font-bold">
+                            Hauptauftrag – Schlüssel (Geheimtextalphabet für A–Z)
+                          </div>
+                          <div className="font-cipher text-xs sm:text-sm bg-[#131B24] p-2.5 rounded-lg mt-1 overflow-x-auto">
+                            <div className="text-[#F6F4EE]/60">Klar:   {ALPHABET.join(' ')}</div>
+                            <div className="text-[#C9A86A] font-bold">
+                              Geheim: {MISSIONS.main.schluessel.split('').join(' ')}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="text-xs uppercase tracking-wider text-[#C9A86A] font-bold">
+                            Hauptauftrag – Klartext
+                          </div>
+                          <p className="font-cipher text-xs sm:text-sm text-[#F6F4EE] bg-[#131B24] p-3 rounded-lg mt-1 leading-relaxed">
+                            {MISSIONS.main.klartext}
+                          </p>
+                        </div>
+
+                        <div>
+                          <div className="text-xs uppercase tracking-wider text-[#C9A86A] font-bold">
+                            Bonusmission – Klartext
+                          </div>
+                          <p className="font-cipher text-xs sm:text-sm text-[#F6F4EE] bg-[#131B24] p-3 rounded-lg mt-1">
+                            {MISSIONS.bonus.klartext}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </>
+        );
+      }
+    }
+
+    const root = createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
